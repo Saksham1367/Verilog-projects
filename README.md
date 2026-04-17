@@ -23,25 +23,11 @@ This project is split into two serial-bus demos:
 
 ### SPI timing diagram
 
-```text
-clk    : ┌─┐ ┌─┐ ┌─┐ ┌─┐ ┌─┐
-         └─┘ └─┘ └─┘ └─┘ └─┘
-start  : ____/‾‾‾‾‾\____________
-cs_n   : ‾‾‾‾\__________________/‾‾
-sclk   : ____/‾\_/‾\_/‾\_/‾\_/‾\___
-mosi   : ====b7==b6==b5==b4==b3==...
-miso   : ====d7==d6==d5==d4==d3==...
-finish : ________________________/‾
-```
+![SPI timing diagram](I2C%20and%20SPI%20Protocols/SPI/SPI.png)
 
 ### I2C timing diagram
 
-```text
-SCL    : ‾‾‾‾\_/‾\_/‾\_/‾\_/‾\_/‾\_
-SDA    : ‾\_START_ address+rw _ACK_ register _ACK_ data _ACK_ ‾
-          ↓
-          START: SDA falls while SCL is high
-```
+![I2C timing diagram](I2C%20and%20SPI%20Protocols/I2C/I2C.png)
 
 ## 2) Floating Point IEEE 754 Addition/Subtraction
 
@@ -57,13 +43,7 @@ Main file: `Floating Point IEEE 754 Addition Subtraction\Addition_Subtraction.v`
 
 ### Processing timeline
 
-```text
-a,b,op   : stable ──────────────┐
-align    :        compare exp   ├── shift smaller mantissa
-arith    :                        ├── add / subtract significands
-norm     :                             ├── normalize result
-res      :                                  stable output
-```
+![Floating point processing timeline](Floating%20Point%20IEEE%20754%20Addition%20Subtraction/Addition-substraction.png)
 
 ## 3) Pipelined Multiplier
 
@@ -77,13 +57,7 @@ Main file: `Pipelined Multiplier\pipelined_multiplier.v`
 
 ### Pipeline timing diagram
 
-```text
-clk   :  ↑1   ↑2   ↑3   ↑4   ↑5
-P1    :  in   reg  reg  reg  reg
-P2    :       in   reg  reg  reg
-P3    :            in   reg  reg
-F     :                 valid out
-```
+![Pipeline timing diagram](Pipelined%20Multiplier/pipeline.png)
 
 ## Folder layout
 
