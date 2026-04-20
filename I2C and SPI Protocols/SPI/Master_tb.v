@@ -1,113 +1,107 @@
 `timescale 1ns/1ps
 
-module SPI_Master_tb();
+module SPI_Master_tb;
 
-parameter	CLK_FREQUENCE	= 50_000_000		,
-			SPI_FREQUENCE	= 5_000_000			,
-			DATA_WIDTH		= 8					,
-			CPOL			= 1					,
-			CPHA			= 1					;
+parameter CLK_FREQUENCE = 50_000_000;
+parameter SPI_FREQUENCE = 5_000_000;
+parameter DATA_WIDTH    = 8;
+parameter CPOL          = 0;
+parameter CPHA          = 0;
 
-reg								clk				;
-reg								rst_n			;
-reg		[DATA_WIDTH-1:0]		data_in			;
-reg								start			;
-reg								miso			;
-wire							sclk			;
-wire							cs_n			;
-wire							mosi			;
-wire							finish			;
-wire	[DATA_WIDTH-1:0]		data_out		;
-//the clk generation
-initial begin
-	clk = 1;
-	forever #10 clk = ~clk;
-  end
-//the rst_n generation
-initial begin
-	rst_n = 1'b0;
-	#22 rst_n = 1'b1;
-  end
-//the main block
-initial fork
-	data_in_generate;
-	start_change;
-	debug_information;
-join
-//to generate data_in
-task data_in_generate;
-begin
-	data_in = 'd0;
-	@(posedge rst_n)
-	data_in <= 8'b10100101;
-	@(posedge finish)
-	data_in <= 8'b10011010;
-	@(negedge finish)
-	;
-	@(negedge finish)
-	#20 $finish;
-end
-endtask
-//to generate the start signal
-task start_change;
-begin
-	start = 1'b0;
-	@(posedge rst_n)
-	#20 start <= 1'b1;
-	#20 start = 1'b0;
-	@(negedge finish)
-	#20 start = 1'b1;
-	#20 start = 1'b0;
-end
-endtask
-//to display the debug information
-task debug_information;
-begin
-	 $display("----------------------------------------------");  
-     $display("------------------   -----------------------");  
-     $display("----------- SIMULATION RESULT ----------------");  
-     $display("--------------       -------------------");  
-     $display("----------------     ---------------------");  
-     $display("----------------------------------------------");  
-     $monitor("TIME = %d, mosi = %b, miso = %b, data_in = %b",$time, mosi, miso, data_in);  
-end
-endtask
-//the generate block to generate the miso
-generate
-	if(CPHA == 0)
-		always @(negedge sclk) begin
-			miso = $random;
-		end
-	else
-		always @(posedge sclk) begin
-			miso = $random;
-		end
-endgenerate
-//to generate uart_frame_tx_tb.vcd
-	initial begin
-  
-	end
-//DUT
-spi_master 
-#(
-	.CLK_FREQUENCE (CLK_FREQUENCE ),
-	.SPI_FREQUENCE (SPI_FREQUENCE ),
-	.DATA_WIDTH    (DATA_WIDTH    ),
-	.CPOL          (CPOL          ),
-	.CPHA          (CPHA          )
-)
-u_spi_master(
-	.clk         (clk         ),
-	.rst_n       (rst_n       ),
-	.data_in     (data_in     ),
-	.start       (start       ),
-	.miso        (miso        ),
-	.sclk        (sclk        ),
-	.cs_n        (cs_n        ),
-	.mosi        (mosi        ),
-	.finish 	 (finish	  ),
-	.data_out    (data_out    )
+reg clk;
+reg rst_n;
+reg [DATA_WIDTH-1:0] data_m_in;
+reg [DATA_WIDTH-1:0] data_s_in;
+reg start_m;
+reg saw_data_valid;
+
+wire finish_m;
+wire [DATA_WIDTH-1:0] data_m_out;
+wire [DATA_WIDTH-1:0] data_s_out;
+wire data_valid_s;
+
+integer failures;
+
+SPI_loopback #(
+    .CLK_FREQUENCE(CLK_FREQUENCE),
+    .SPI_FREQUENCE(SPI_FREQUENCE),
+    .DATA_WIDTH(DATA_WIDTH),
+    .CPOL(CPOL),
+    .CPHA(CPHA)
+) dut (
+    .clk(clk),
+    .rst_n(rst_n),
+    .data_m_in(data_m_in),
+    .data_s_in(data_s_in),
+    .start_m(start_m),
+    .finish_m(finish_m),
+    .data_m_out(data_m_out),
+    .data_s_out(data_s_out),
+    .data_valid_s(data_valid_s)
 );
 
-endmodule
+always #10 clk = ~clk;
 
+always @(posedge clk or negedge rst_n) begin
+    if (!rst_n) begin
+        saw_data_valid <= 1'b0;
+    end else if (start_m) begin
+        saw_data_valid <= 1'b0;
+    end else if (data_valid_s) begin
+        saw_data_valid <= 1'b1;
+    end
+end
+
+task run_transfer;
+    input [DATA_WIDTH-1:0] tx_master;
+    input [DATA_WIDTH-1:0] tx_slave;
+begin
+    data_m_in <= tx_master;
+    data_s_in <= tx_slave;
+    saw_data_valid <= 1'b0;
+
+    @(posedge clk);
+    start_m <= 1'b1;
+    @(posedge clk);
+    start_m <= 1'b0;
+
+    wait (finish_m);
+    @(posedge clk);
+
+    if (data_m_out !== tx_slave) begin
+        failures = failures + 1;
+        $display("FAIL: master expected %h got %h", tx_slave, data_m_out);
+    end
+
+    if (!saw_data_valid || (data_s_out !== tx_master)) begin
+        failures = failures + 1;
+        $display("FAIL: slave expected %h got %h valid_seen=%0d", tx_master, data_s_out, saw_data_valid);
+    end
+end
+endtask
+
+initial begin
+    clk = 1'b0;
+    rst_n = 1'b0;
+    start_m = 1'b0;
+    saw_data_valid = 1'b0;
+    data_m_in = {DATA_WIDTH{1'b0}};
+    data_s_in = {DATA_WIDTH{1'b0}};
+    failures = 0;
+
+    repeat (3) @(posedge clk);
+    rst_n <= 1'b1;
+
+    run_transfer(8'hA5, 8'h3C);
+    run_transfer(8'h5A, 8'hC3);
+    run_transfer(8'hF0, 8'h0F);
+
+    if (failures == 0) begin
+        $display("SPI_Master_tb: PASS");
+    end else begin
+        $display("SPI_Master_tb: FAIL (%0d failures)", failures);
+        $fatal(1);
+    end
+end
+
+endmodule

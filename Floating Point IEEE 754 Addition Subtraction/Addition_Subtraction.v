@@ -1,264 +1,256 @@
-module priority_encoder(
-			input [24:0] significand,
-			input [7:0] exp_a,
-			output reg [24:0] Significand,
-			output [7:0] exp_sub
-			);
+`timescale 1ns/1ps
 
-reg [4:0] shift;
+module fp32_add_sub(
+    input [31:0] a,
+    input [31:0] b,
+    input add_sub_signal,  // 1 = add, 0 = subtract
+    output reg invalid,
+    output reg overflow,
+    output reg underflow,
+    output reg inexact,
+    output wire exception,
+    output reg [31:0] res
+);
 
-always @(significand)
+function [31:0] canonical_qnan;
 begin
-	casex (significand)
-		25'b1_1xxx_xxxx_xxxx_xxxx_xxxx_xxxx :	begin
-													Significand = significand;
-									 				shift = 5'd0;
-								 			  	end
-		25'b1_01xx_xxxx_xxxx_xxxx_xxxx_xxxx : 	begin						
-										 			Significand = significand << 1;
-									 				shift = 5'd1;
-								 			  	end
-
-		25'b1_001x_xxxx_xxxx_xxxx_xxxx_xxxx : 	begin						
-										 			Significand = significand << 2;
-									 				shift = 5'd2;
-								 				end
-
-		25'b1_0001_xxxx_xxxx_xxxx_xxxx_xxxx : 	begin 							
-													Significand = significand << 3;
-								 	 				shift = 5'd3;
-								 				end
-
-		25'b1_0000_1xxx_xxxx_xxxx_xxxx_xxxx : 	begin						
-									 				Significand = significand << 4;
-								 	 				shift = 5'd4;
-								 				end
-
-		25'b1_0000_01xx_xxxx_xxxx_xxxx_xxxx : 	begin						
-									 				Significand = significand << 5;
-								 	 				shift = 5'd5;
-								 				end
-
-		25'b1_0000_001x_xxxx_xxxx_xxxx_xxxx : 	begin						// 24'h020000
-									 				Significand = significand << 6;
-								 	 				shift = 5'd6;
-								 				end
-
-		25'b1_0000_0001_xxxx_xxxx_xxxx_xxxx : 	begin						// 24'h010000
-									 				Significand = significand << 7;
-								 	 				shift = 5'd7;
-								 				end
-
-		25'b1_0000_0000_1xxx_xxxx_xxxx_xxxx : 	begin						// 24'h008000
-									 				Significand = significand << 8;
-								 	 				shift = 5'd8;
-								 				end
-
-		25'b1_0000_0000_01xx_xxxx_xxxx_xxxx : 	begin						// 24'h004000
-									 				Significand = significand << 9;
-								 	 				shift = 5'd9;
-								 				end
-
-		25'b1_0000_0000_001x_xxxx_xxxx_xxxx : 	begin						// 24'h002000
-									 				Significand = significand << 10;
-								 	 				shift = 5'd10;
-								 				end
-
-		25'b1_0000_0000_0001_xxxx_xxxx_xxxx : 	begin						// 24'h001000
-									 				Significand = significand << 11;
-								 	 				shift = 5'd11;
-								 				end
-
-		25'b1_0000_0000_0000_1xxx_xxxx_xxxx : 	begin						// 24'h000800
-									 				Significand = significand << 12;
-								 	 				shift = 5'd12;
-								 				end
-
-		25'b1_0000_0000_0000_01xx_xxxx_xxxx : 	begin						// 24'h000400
-									 				Significand = significand << 13;
-								 	 				shift = 5'd13;
-								 				end
-
-		25'b1_0000_0000_0000_001x_xxxx_xxxx : 	begin						// 24'h000200
-									 				Significand = significand << 14;
-								 	 				shift = 5'd14;
-								 				end
-
-		25'b1_0000_0000_0000_0001_xxxx_xxxx  : 	begin						// 24'h000100
-									 				Significand = significand << 15;
-								 	 				shift = 5'd15;
-								 				end
-
-		25'b1_0000_0000_0000_0000_1xxx_xxxx : 	begin						// 24'h000080
-									 				Significand = significand << 16;
-								 	 				shift = 5'd16;
-								 				end
-
-		25'b1_0000_0000_0000_0000_01xx_xxxx : 	begin						// 24'h000040
-											 		Significand = significand << 17;
-										 	 		shift = 5'd17;
-												end
-
-		25'b1_0000_0000_0000_0000_001x_xxxx : 	begin						// 24'h000020
-									 				Significand = significand << 18;
-								 	 				shift = 5'd18;
-								 				end
-
-		25'b1_0000_0000_0000_0000_0001_xxxx : 	begin						// 24'h000010
-									 				Significand = significand << 19;
-								 	 				shift = 5'd19;
-												end
-
-		25'b1_0000_0000_0000_0000_0000_1xxx :	begin						// 24'h000008
-									 				Significand = significand << 20;
-								 					shift = 5'd20;
-								 				end
-
-		25'b1_0000_0000_0000_0000_0000_01xx : 	begin						// 24'h000004
-									 				Significand = significand << 21;
-								 	 				shift = 5'd21;
-								 				end
-
-		25'b1_0000_0000_0000_0000_0000_001x : 	begin						// 24'h000002
-									 				Significand = significand << 22;
-								 	 				shift = 5'd22;
-								 				end
-
-		25'b1_0000_0000_0000_0000_0000_0001 : 	begin						// 24'h000001
-									 				Significand = significand << 23;
-								 	 				shift = 5'd23;
-								 				end
-
-		25'b1_0000_0000_0000_0000_0000_0000 : 	begin						// 24'h000000
-								 					Significand = significand << 24;
-							 	 					shift = 5'd24;
-								 				end
-		default : 	begin
-						Significand = (~significand) + 1'b1;
-						shift = 8'd0;
-					end
-
-	endcase
+    canonical_qnan = 32'h7FC0_0000;
 end
-assign exp_sub = exp_a - shift;
+endfunction
 
-endmodule
+reg sign_a;
+reg sign_b;
+reg sign_b_eff;
+reg sign_large;
+reg sign_small;
+reg result_sign;
 
-module Addition_Subtraction(input [31:0] a,b,
-input add_sub_signal,														// If 1 then addition otherwise subtraction
-output exception,
-output [31:0] res );
+reg [7:0] exp_a;
+reg [7:0] exp_b;
+reg [7:0] exp_a_eff;
+reg [7:0] exp_b_eff;
+reg [7:0] exp_large;
+reg [7:0] exp_small;
+reg [8:0] exp_work;
 
-wire operation_add_sub_signal;
-wire enable;
-wire output_sign;
+reg [22:0] frac_a;
+reg [22:0] frac_b;
 
-wire [31:0] op_a,op_b;
-wire [23:0] significand_a,significand_b;
-wire [7:0] exp_diff;
+reg [26:0] mant_a;
+reg [26:0] mant_b;
+reg [26:0] mant_large;
+reg [26:0] mant_small;
+reg [26:0] mant_small_shifted;
+reg [26:0] mant_result;
 
+reg [27:0] math_result;
+reg [24:0] rounded_norm;
+reg [23:0] rounded_sub;
 
-wire [23:0] significand_b_add_sub;
-wire [7:0] exp_b_add_sub;
+reg a_is_zero;
+reg b_is_zero;
+reg a_is_inf;
+reg b_is_inf;
+reg a_is_nan;
+reg b_is_nan;
+reg a_is_snan;
+reg b_is_snan;
 
-wire [24:0] significand_add;
-wire [30:0] add_sum;
+reg guard_bit;
+reg round_bit;
+reg sticky_bit;
+reg sticky_accum;
 
-wire [23:0] significand_sub_complement;
-wire [24:0] significand_sub;
-wire [30:0] sub_diff;
-wire [24:0] subtraction_diff; 
-wire [7:0] exp_sub;
+integer shift_amt;
+integer i;
 
-assign {enable,op_a,op_b} = (a[30:0] < b[30:0]) ? {1'b1,b,a} : {1'b0,a,b};							// For operations always op_a must not be less than b
+assign exception = invalid | overflow;
 
-assign exp_a = op_a[30:23];
-assign exp_b = op_b[30:23];
+always @* begin
+    res = 32'd0;
+    invalid = 1'b0;
+    overflow = 1'b0;
+    underflow = 1'b0;
+    inexact = 1'b0;
 
-assign exception = (&op_a[30:23]) | (&op_b[30:23]);										// Exception flag sets 1 if either one of the exponent is 255.
+    sign_a = a[31];
+    sign_b = b[31];
+    sign_b_eff = sign_b ^ (~add_sub_signal & 1'b1);
 
-assign output_sign = add_sub_signal ? enable ? !op_a[31] : op_a[31] : op_a[31] ;
+    exp_a = a[30:23];
+    exp_b = b[30:23];
+    frac_a = a[22:0];
+    frac_b = b[22:0];
 
-assign operation_add_sub_signal = add_sub_signal ? op_a[31] ^ op_b[31] : ~(op_a[31] ^ op_b[31]);
-																// Assign significand values according to Hidden Bit.
-assign significand_a = (|op_a[30:23]) ? {1'b1,op_a[22:0]} : {1'b0,op_a[22:0]};							// If exponent is zero,hidden bit = 0,else 1
-assign significand_b = (|op_b[30:23]) ? {1'b1,op_b[22:0]} : {1'b0,op_b[22:0]};
+    a_is_zero = (exp_a == 8'd0) && (frac_a == 23'd0);
+    b_is_zero = (exp_b == 8'd0) && (frac_b == 23'd0);
+    a_is_inf = (exp_a == 8'hFF) && (frac_a == 23'd0);
+    b_is_inf = (exp_b == 8'hFF) && (frac_b == 23'd0);
+    a_is_nan = (exp_a == 8'hFF) && (frac_a != 23'd0);
+    b_is_nan = (exp_b == 8'hFF) && (frac_b != 23'd0);
+    a_is_snan = a_is_nan && !frac_a[22];
+    b_is_snan = b_is_nan && !frac_b[22];
 
-assign exp_diff = op_a[30:23] - op_b[30:23];											// Exponent difference calculation
-assign significand_b_add_sub = significand_b >> exp_diff;
-assign exp_b_add_sub = op_b[30:23] + exp_diff; 
+    if (a_is_snan || b_is_snan) begin
+        invalid = 1'b1;
+        res = canonical_qnan();
+    end else if (a_is_nan || b_is_nan) begin
+        res = canonical_qnan();
+    end else if (a_is_inf && b_is_inf && (sign_a != sign_b_eff)) begin
+        invalid = 1'b1;
+        res = canonical_qnan();
+    end else if (a_is_inf) begin
+        res = {sign_a, 8'hFF, 23'd0};
+    end else if (b_is_inf) begin
+        res = {sign_b_eff, 8'hFF, 23'd0};
+    end else if (a_is_zero && b_is_zero) begin
+        res = {(sign_a & sign_b_eff), 31'd0};
+    end else if (a_is_zero) begin
+        res = {sign_b_eff, b[30:0]};
+    end else if (b_is_zero) begin
+        res = {sign_a, a[30:0]};
+    end else begin
+        exp_a_eff = (exp_a == 8'd0) ? 8'd1 : exp_a;
+        exp_b_eff = (exp_b == 8'd0) ? 8'd1 : exp_b;
+        mant_a = {exp_a != 8'd0, frac_a, 3'b000};
+        mant_b = {exp_b != 8'd0, frac_b, 3'b000};
 
-assign perform = (op_a[30:23] == exp_b_add_sub);										// Checking if exponents are same
+        if ((exp_a_eff > exp_b_eff) || ((exp_a_eff == exp_b_eff) && (mant_a >= mant_b))) begin
+            exp_large = exp_a_eff;
+            exp_small = exp_b_eff;
+            mant_large = mant_a;
+            mant_small = mant_b;
+            sign_large = sign_a;
+            sign_small = sign_b_eff;
+        end else begin
+            exp_large = exp_b_eff;
+            exp_small = exp_a_eff;
+            mant_large = mant_b;
+            mant_small = mant_a;
+            sign_large = sign_b_eff;
+            sign_small = sign_a;
+        end
 
+        mant_small_shifted = mant_small;
+        sticky_accum = 1'b0;
+        shift_amt = exp_large - exp_small;
 
-// Add Block //
-assign significand_add = (perform & operation_add_sub_signal) ? (significand_a + significand_b_add_sub) : 25'd0; 
+        if (shift_amt > 0) begin
+            if (shift_amt >= 27) begin
+                sticky_accum = |mant_small_shifted;
+                mant_small_shifted = 27'd0;
+                if (sticky_accum) begin
+                    mant_small_shifted[0] = 1'b1;
+                end
+            end else begin
+                for (i = 0; i < shift_amt; i = i + 1) begin
+                    sticky_accum = sticky_accum | mant_small_shifted[0];
+                    mant_small_shifted = mant_small_shifted >> 1;
+                end
+                mant_small_shifted[0] = mant_small_shifted[0] | sticky_accum;
+            end
+        end
 
-assign add_sum[22:0] = significand_add[24] ? significand_add[23:1] : significand_add[22:0];					// res will be most 23 bits if carry generated, else least 22 bits.
+        exp_work = {1'b0, exp_large};
+        result_sign = sign_large;
 
-assign add_sum[30:23] = significand_add[24] ? (1'b1 + op_a[30:23]) : op_a[30:23];						// If carry generates in sum value then exponent is added with 1 else feed as it is.
+        if (sign_large == sign_small) begin
+            math_result = {1'b0, mant_large} + {1'b0, mant_small_shifted};
+            if (math_result[27]) begin
+                mant_result = math_result[27:1];
+                mant_result[0] = mant_result[0] | math_result[0];
+                exp_work = exp_work + 9'd1;
+            end else begin
+                mant_result = math_result[26:0];
+            end
+        end else begin
+            math_result = {1'b0, mant_large} - {1'b0, mant_small_shifted};
+            mant_result = math_result[26:0];
 
-// Sub Block //
-assign significand_sub_complement = (perform & !operation_add_sub_signal) ? ~(significand_b_add_sub) + 24'd1 : 24'd0 ; 
+            if (mant_result == 27'd0) begin
+                result_sign = 1'b0;
+                res = 32'd0;
+            end else begin
+                while (!mant_result[26] && (exp_work > 9'd1)) begin
+                    mant_result = mant_result << 1;
+                    exp_work = exp_work - 9'd1;
+                end
+            end
+        end
 
-assign significand_sub = perform ? (significand_a + significand_sub_complement) : 25'd0;
+        if (res == 32'd0 && mant_result == 27'd0) begin
+            res = {result_sign, 31'd0};
+        end else if (res == 32'd0) begin
+            guard_bit = mant_result[2];
+            round_bit = mant_result[1];
+            sticky_bit = mant_result[0];
 
-priority_encoder pe(significand_sub,op_a[30:23],subtraction_diff,exp_sub);
+            if (guard_bit || round_bit || sticky_bit) begin
+                inexact = 1'b1;
+            end
 
-assign sub_diff[30:23] = exp_sub;
+            if (mant_result[26]) begin
+                rounded_norm = {1'b0, mant_result[26:3]};
 
-assign sub_diff[22:0] = subtraction_diff[22:0];
+                if (guard_bit && (round_bit || sticky_bit || rounded_norm[0])) begin
+                    rounded_norm = rounded_norm + 25'd1;
+                end
 
-// Output //
-assign res = exception ? 32'b0 : ((!operation_add_sub_signal) ? {output_sign,sub_diff} : {output_sign,add_sum});
+                if (rounded_norm[24]) begin
+                    rounded_norm = rounded_norm >> 1;
+                    exp_work = exp_work + 9'd1;
+                end
 
-endmodule
+                if (exp_work >= 9'd255) begin
+                    overflow = 1'b1;
+                    inexact = 1'b1;
+                    res = {result_sign, 8'hFF, 23'd0};
+                end else begin
+                    res = {result_sign, exp_work[7:0], rounded_norm[22:0]};
+                end
+            end else begin
+                rounded_sub = {1'b0, mant_result[25:3]};
+                underflow = 1'b1;
 
+                if (guard_bit && (round_bit || sticky_bit || rounded_sub[0])) begin
+                    rounded_sub = rounded_sub + 24'd1;
+                end
 
-module Addition_Subtraction_tb;
-
-reg [31:0] a,b;
-reg clk=1'b0,
-	reset =1'b1;
-reg add_sub_signal;
-
-wire [31:0] res;
-wire exception;
-
-Addition_Subtraction dut(a,b,add_sub_signal,exception,res);
-
-always #5 clk = ~clk;
-
-initial
-begin
-
-add_sub_signal = 1'b0;
-
-iteration (32'h4201_51EC,32'h4242_147B,32'h42A1_B333,`__LINE__); //32.33 + 48.52 = 80.85
-
-iteration (32'h4068_51EC,32'h4090_A3D7,32'h4102_6666,`__LINE__); //3.63 + 4.52 = 8.15.
-
-iteration (32'h4195_0A3D,32'h419B_47AE,32'h4218_28F6,`__LINE__); //18.63 + 19.41 = 38.04.
-
-iteration (32'h4217_999A,32'h3F8C_CCCD,32'h421C_0000,`__LINE__); //37.9 + 1.1 = 39.
-
-iteration (32'h4383_C7AE,32'h4164_F5C3,32'h438A_EF5C,`__LINE__); //263.56 + 14.31 = 277.87
-
-iteration (32'h4542_77D7,32'h453B_8FD7,32'h45BF_03D7,`__LINE__); //3111.49 + 3000.99 = 6112.48
-
-iteration (32'h3F3A_E148,32'h3EB33333,32'h3F8A_3D71,`__LINE__); //0.73 + 0.35 = 1.08.
-
-iteration (32'h3F7D_70A4,32'h3F7D_70A4,32'h3FFD_70A4,`__LINE__); //0.99 + 0.99 = 1.98
-
-iteration (32'h3F40_0000,32'h3E94_7AE1,32'h3F85_1EB8,`__LINE__); //0.75 + 0.29 = 1.04
-
-iteration (32'h4B7F_FFFF,32'h3F80_0000,32'h4B80_0000,`__LINE__); //16777215 + 1 = 16777216
-								 // Corner Case
-
-iteration (32'h4B7F_FFFF,32'h4000_0000,32'h4B80_0001,`__LINE__); //16777215 + 2 = 16777217.
-								 // Corner Case
-
+                if (rounded_sub[23]) begin
+                    res = {result_sign, 8'd1, 23'd0};
+                end else begin
+                    res = {result_sign, 8'd0, rounded_sub[22:0]};
+                end
+            end
+        end
+    end
 end
 
 endmodule
 
+module Addition_Subtraction(
+    input [31:0] a,
+    input [31:0] b,
+    input add_sub_signal,
+    output exception,
+    output [31:0] res
+);
+
+wire invalid;
+wire overflow;
+wire underflow;
+wire inexact;
+
+fp32_add_sub u_fp32_add_sub (
+    .a(a),
+    .b(b),
+    .add_sub_signal(add_sub_signal),
+    .invalid(invalid),
+    .overflow(overflow),
+    .underflow(underflow),
+    .inexact(inexact),
+    .exception(exception),
+    .res(res)
+);
+
+endmodule
